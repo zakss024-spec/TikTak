@@ -7,8 +7,26 @@ import 'package:video_player/video_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'auth/auth_gate.dart';
 
-void main() => runApp(const TikTakApp());
+const String tiktakSupabaseUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://srqiycfoiflhgovzzthc.supabase.co',
+);
+const String tiktakSupabasePublishableKey = String.fromEnvironment(
+  'SUPABASE_PUBLISHABLE_KEY',
+  defaultValue: 'sb_publishable_EaNCoFPtF7Z7E26DgieoGw_GONuqfEX',
+);
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Supabase.initialize(
+    url: tiktakSupabaseUrl,
+    publishableKey: tiktakSupabasePublishableKey,
+  );
+  runApp(const TikTakApp());
+}
 
 const Color ink = Color(0xFF08090D);
 const Color mint = Color(0xFFB9F5E5);
@@ -30,7 +48,7 @@ class TikTakApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const TikTakShell(),
+      home: const AuthGate(child: TikTakShell()),
     );
   }
 }
