@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() => runApp(const TikTakApp());
@@ -216,21 +217,22 @@ class _TikTakFeedState extends State<TikTakFeed> {
         return Stack(
           fit: StackFit.expand,
           children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFF29313B), Color(0xFF111217), ink],
-                ),
-              ),
-              child: Center(
-                child: Icon(
-                  Icons.play_circle_outline,
-                  size: 76,
-                  color: Colors.white54,
-                ),
-              ),
+            VideoTile(
+              key: ValueKey<int>(itemIndex),
+              index: itemIndex,
+              active: widget.active && itemIndex == _index,
+              autoNext: widget.autoNext,
+              onCompleted: () {
+                if (!mounted || !widget.active || !widget.autoNext) return;
+                if (_index < 4) {
+                  _controller.nextPage(
+                    duration: const Duration(milliseconds: 420),
+                    curve: Curves.easeOutCubic,
+                  );
+                } else {
+                  _controller.jumpToPage(0);
+                }
+              },
             ),
             Positioned(
               top: 58,
@@ -352,6 +354,161 @@ class _TikTakFeedState extends State<TikTakFeed> {
           ],
         );
       },
+    );
+  }
+}
+
+class VideoTile extends StatefulWidget {
+  const VideoTile({
+    super.key,
+    required this.index,
+    required this.active,
+    required this.autoNext,
+    required this.onCompleted,
+  });
+
+  final int index;
+  final bool active;
+  final bool autoNext;
+  final VoidCallback onCompleted;
+
+  @override
+  State<VideoTile> createState() => _VideoTileState();
+}
+
+class _VideoTileState extends State<VideoTile> {
+  static const List<String> _demoVideos = [
+    'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
+    'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
+    'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
+    'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
+    'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMobsterc.mp4',
+  ];
+
+  late final VideoPlayerController _video;
+  bool _completionSent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _video = VideoPlayerController.networkUrl(Uri.parse(_demoVideos[widget.index]));
+    _video.addListener(_onVideoChanged);
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      await _video.initialize();
+      if (!mounted) return;
+      setState(() {});
+      if (widget.active) await _video.play();
+    } catch (_) {
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _onVideoChanged() {
+    if (!mounted || !_video.value.isInitialized) return;
+    final value = _video.value;
+    if (value.hasError) {
+      setState(() {});
+      return;
+    }
+    final ended = value.duration > Duration.zero &&
+        value.position >= value.duration &&
+        !value.isPlaying;
+    if (ended && !_completionSent) {
+      _completionSent = true;
+      if (widget.autoNext) widget.onCompleted();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active != widget.active) {
+      if (widget.active) {
+        if (_video.value.isInitialized) _video.play();
+      } else {
+        _video.pause();
+      }
+    }
+    if (oldWidget.autoNext != widget.autoNext && widget.autoNext) {
+      _completionSent = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _video.removeListener(_onVideoChanged);
+    _video.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_video.value.hasError) {
+      return const ColoredBox(
+        color: Color(0xFF151820),
+        child: Center(
+          child: Text(
+            'Demo video tidak dapat dimuat. Periksa koneksi internet.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.white70),
+          ),
+        ),
+      );
+    }
+    if (!_video.value.isInitialized) {
+      return const ColoredBox(
+        color: Color(0xFF151820),
+        child: Center(
+          child: CircularProgressIndicator(color: mint),
+        ),
+      );
+    }
+    return GestureDetector(
+      onTap: () {
+        if (_video.value.isPlaying) {
+          _video.pause();
+        } else if (widget.active) {
+          _video.play();
+        }
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: _video.value.size.width,
+              height: _video.value.size.height,
+              child: VideoPlayer(_video),
+            ),
+          ),
+          Positioned(
+            left: 16,
+            bottom: 88,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.black54,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Text(
+                  'DEMO CLIP · sample video',
+                  style: TextStyle(fontSize: 10, letterSpacing: 0.8),
+                ),
+              ),
+            ),
+          ),
+          if (!_video.value.isPlaying)
+            const Center(
+              child: Icon(Icons.play_circle_outline, size: 72, color: Colors.white70),
+            ),
+        ],
+      ),
     );
   }
 }
