@@ -25,6 +25,10 @@ class _TikTakShellState extends State<TikTakShell> {
   double blur = 18;
   @override
   void initState() { super.initState(); _load(); }
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+    await _load();
+  }
   Future<void> _load() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
