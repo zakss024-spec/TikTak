@@ -34,13 +34,21 @@ jobs:
       - name: Analyze app Dart source
         run: flutter analyze lib --no-fatal-infos
 
-      - name: Build release APK
-        run: flutter build apk --release
+      # Debug APKs are signed automatically with the Android debug key.
+      # Production releases require a persistent release keystore for future updates.
+      - name: Build signed debug APK
+        run: flutter build apk --debug
+
+      - name: Verify APK signature
+        run: |
+          APK=build/app/outputs/flutter-apk/app-debug.apk
+          jarsigner -verify -verbose -certs "$APK"
+          test -s "$APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TikTak-Android-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: TikTak-Android-APK-Debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 14
