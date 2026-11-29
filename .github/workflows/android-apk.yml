@@ -18,10 +18,8 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android host project
-        run: |
-          flutter create --platforms=android --org com.zakss --project-name tiktak /tmp/tiktak_android
-          cp -R /tmp/tiktak_android/android ./android
+      - name: Ensure Android native project and Gradle wrapper
+        run: flutter create --platforms=android --org com.zakss --project-name tiktak --overwrite .
 
       - name: Resolve packages
         run: flutter pub get
