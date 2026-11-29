@@ -532,7 +532,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               const SizedBox(height: 22),
               Row(children: [
                 const Text('Explore topics', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                const Spacer(), Text('${results.length} topics', style: const TextStyle(color: Colors.white45, fontSize: 11)),
+                const Spacer(), Text('${results.length} topics', style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11)),
               ]),
               const SizedBox(height: 5),
               const Text('Pilihan kategori · konten contoh', style: TextStyle(color: Colors.white38, fontSize: 11)),
