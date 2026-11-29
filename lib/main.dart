@@ -81,11 +81,7 @@ class _TikTakShellState extends State<TikTakShell> {
         blur: blur,
       ),
       const DiscoverPage(),
-      const SimplePage(
-        title: 'Create',
-        subtitle: 'Record or select a video to create.',
-        icon: Icons.add_a_photo,
-      ),
+      const CreatePage(),
       const SimplePage(
         title: 'Inbox',
         subtitle: 'Messages and notifications will appear here.',
@@ -463,7 +459,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
             const SizedBox(height: 12),
             Text(topic['title'] ?? 'Discover', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text('\${topic['tag']} · \${topic['creator']}', style: const TextStyle(color: Colors.white60)),
+            Text('${topic['tag']} · ${topic['creator']}', style: const TextStyle(color: Colors.white60)),
             const SizedBox(height: 14),
             const Text('Ini adalah kategori contoh. Konten kreator dan hasil pencarian langsung akan muncul setelah layanan feed TikTak terhubung.', style: TextStyle(color: Colors.white70, height: 1.45)),
           ]),
@@ -518,7 +514,7 @@ class _DiscoverPageState extends State<DiscoverPage> {
               const SizedBox(height: 22),
               Row(children: [
                 const Text('Explore topics', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                const Spacer(), Text('\${results.length} topics', style: const TextStyle(color: Colors.white45, fontSize: 11)),
+                const Spacer(), Text('${results.length} topics', style: const TextStyle(color: Colors.white45, fontSize: 11)),
               ]),
               const SizedBox(height: 5),
               const Text('Pilihan kategori · konten contoh', style: TextStyle(color: Colors.white38, fontSize: 11)),
@@ -572,6 +568,143 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ),
           ),
       ]),
+    );
+  }
+}
+
+class CreatePage extends StatefulWidget {
+  const CreatePage({super.key});
+  @override
+  State<CreatePage> createState() => _CreatePageState();
+}
+class _CreatePageState extends State<CreatePage> {
+  final ImagePicker _picker = ImagePicker();
+  final TextEditingController _caption = TextEditingController();
+  VideoPlayerController? _preview;
+  String? _videoPath;
+  bool _busy = false;
+  bool _draftSaved = false;
+
+  Future<void> _chooseVideo() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final picked = await _picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 3));
+      if (picked == null) return;
+      final directory = await getApplicationDocumentsDirectory();
+      final extension = picked.path.toLowerCase().endsWith('.mov') ? '.mov' : '.mp4';
+      final target = File('${directory.path}/tiktak_draft_${DateTime.now().millisecondsSinceEpoch}$extension');
+      await File(picked.path).copy(target.path);
+      final old = _preview;
+      _preview = null;
+      await old?.dispose();
+      final controller = VideoPlayerController.file(target);
+      _preview = controller;
+      await controller.initialize();
+      await controller.setLooping(true);
+      if (!mounted || _preview != controller) {
+        await controller.dispose();
+        return;
+      }
+      setState(() { _videoPath = target.path; _draftSaved = false; });
+      await controller.play();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Video tidak bisa dibuka. Coba pilih file lain.')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    if (_videoPath == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('createDraftVideoPath', _videoPath!);
+    await prefs.setString('createDraftCaption', _caption.text.trim());
+    if (!mounted) return;
+    setState(() => _draftSaved = true);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Draft disimpan di perangkat ini. Belum dipublikasikan.')));
+  }
+
+  void _publishUnavailable() {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Publikasi akan aktif setelah akun, server upload, dan moderasi TikTak tersedia. Draft kamu tetap aman di perangkat.')));
+  }
+
+  @override
+  void dispose() {
+    _caption.dispose();
+    _preview?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _preview;
+    final ready = controller?.value.isInitialized == true;
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 18, 18, 116),
+        children: [
+          const Text('Create', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1)),
+          const SizedBox(height: 5),
+          const Text('Pilih video, siapkan caption, lalu simpan sebagai draft.', style: TextStyle(color: Colors.white60)),
+          const SizedBox(height: 20),
+          GestureDetector(
+            onTap: ready ? () {
+              if (controller!.value.isPlaying) { controller.pause(); } else { controller.play(); }
+              setState(() {});
+            } : null,
+            child: Container(
+              height: 390,
+              decoration: BoxDecoration(color: const Color(0xFF171B22), borderRadius: BorderRadius.circular(24), border: Border.all(color: Colors.white12)),
+              clipBehavior: Clip.antiAlias,
+              child: ready
+                  ? Stack(fit: StackFit.expand, children: [
+                      FittedBox(fit: BoxFit.cover, child: SizedBox(width: controller!.value.size.width, height: controller.value.size.height, child: VideoPlayer(controller))),
+                      if (!controller.value.isPlaying) const Center(child: Icon(Icons.play_circle_outline, size: 68, color: Colors.white)),
+                      Positioned(left: 12, right: 12, bottom: 12, child: VideoProgressIndicator(controller, allowScrubbing: true, colors: const VideoProgressColors(playedColor: mint, bufferedColor: Colors.white38, backgroundColor: Colors.white24))),
+                    ])
+                  : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(_busy ? Icons.hourglass_top_rounded : Icons.video_library_outlined, size: 52, color: mint),
+                      const SizedBox(height: 14),
+                      Text(_busy ? 'Menyiapkan video...' : 'Pilih video dari galeri', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                      const SizedBox(height: 6),
+                      const Text('Preview vertikal akan muncul di sini', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                    ]),
+            ),
+          ),
+          const SizedBox(height: 14),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _chooseVideo,
+            icon: const Icon(Icons.video_library_outlined),
+            label: Text(_videoPath == null ? 'Pilih dari galeri' : 'Ganti video'),
+            style: OutlinedButton.styleFrom(foregroundColor: mint, side: const BorderSide(color: Colors.white24), padding: const EdgeInsets.symmetric(vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+          ),
+          const SizedBox(height: 16),
+          const Text('CAPTION', style: TextStyle(fontSize: 11, color: Colors.white54, letterSpacing: 1.2, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _caption, maxLength: 2200, maxLines: 4,
+            onChanged: (_) => setState(() => _draftSaved = false),
+            decoration: InputDecoration(hintText: 'Ceritakan video kamu...', filled: true, fillColor: const Color(0xFF171B22), border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none)),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: OutlinedButton(
+              onPressed: _videoPath == null ? null : _saveDraft,
+              style: OutlinedButton.styleFrom(foregroundColor: mint, padding: const EdgeInsets.symmetric(vertical: 15), side: const BorderSide(color: Colors.white24), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              child: Text(_draftSaved ? 'Draft tersimpan' : 'Simpan draft'),
+            )),
+            const SizedBox(width: 10),
+            Expanded(child: FilledButton(
+              onPressed: _videoPath == null ? null : _publishUnavailable,
+              style: FilledButton.styleFrom(backgroundColor: mint, foregroundColor: ink, padding: const EdgeInsets.symmetric(vertical: 15), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+              child: const Text('Publish'),
+            )),
+          ]),
+          const SizedBox(height: 12),
+          const Text('Draft hanya tersimpan di perangkat ini. Publish belum aktif karena backend upload dan akun belum tersedia.', style: TextStyle(color: Colors.white38, fontSize: 11, height: 1.4)),
+        ],
+      ),
     );
   }
 }
