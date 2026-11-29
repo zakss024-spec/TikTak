@@ -27,7 +27,7 @@ This repository contains the initial Flutter UI scaffold and an Android APK buil
 
 Open the **Actions** tab and run **TikTak Android APK** (or push to `main`). After the workflow succeeds, download the `TikTak-Android-APK` artifact.
 
-The workflow generates the Android host project during CI, runs `flutter analyze`, builds the release APK, and uploads it as an artifact. The APK is currently unsigned for public distribution; release signing and in-app updates will be configured later with a private signing key stored securely in GitHub Actions secrets.
+The repository now includes the Android native project source (`android/`), including the Kotlin `MainActivity`, Android manifest, Gradle Kotlin DSL configuration, and app resources. CI refreshes Flutter-generated platform support files (including the Gradle wrapper), then runs `flutter analyze`, builds the release APK, and uploads it as an artifact. The APK is currently unsigned for public distribution; release signing and in-app updates will be configured later with a private signing key stored securely in GitHub Actions secrets.
 
 ## Tech stack
 
