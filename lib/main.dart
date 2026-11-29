@@ -80,11 +80,7 @@ class _TikTakShellState extends State<TikTakShell> {
         autoNext: autoNext,
         blur: blur,
       ),
-      const SimplePage(
-        title: 'Discover',
-        subtitle: 'Explore creators and videos worldwide.',
-        icon: Icons.explore,
-      ),
+      const DiscoverPage(),
       const SimplePage(
         title: 'Create',
         subtitle: 'Record or select a video to create.',
@@ -431,6 +427,151 @@ class _TikTakFeedState extends State<TikTakFeed> {
           ],
         );
       },
+    );
+  }
+}
+
+class DiscoverPage extends StatefulWidget {
+  const DiscoverPage({super.key});
+  @override
+  State<DiscoverPage> createState() => _DiscoverPageState();
+}
+class _DiscoverPageState extends State<DiscoverPage> {
+  final TextEditingController _search = TextEditingController();
+  String _category = 'For you';
+  static const List<String> _categories = ['For you', 'Comedy', 'Gaming', 'Music', 'Food', 'Travel', 'Art', 'Sports'];
+  static const List<Map<String, String>> _topics = [
+    {'title': 'Quick laughs', 'tag': 'Comedy', 'creator': 'TikTak picks', 'symbol': '😂'},
+    {'title': 'Game moments', 'tag': 'Gaming', 'creator': 'Community', 'symbol': '🎮'},
+    {'title': 'Sounds to know', 'tag': 'Music', 'creator': 'TikTak picks', 'symbol': '♫'},
+    {'title': 'Food around us', 'tag': 'Food', 'creator': 'Community', 'symbol': '🍜'},
+    {'title': 'Places to explore', 'tag': 'Travel', 'creator': 'TikTak picks', 'symbol': '🌍'},
+    {'title': 'Creative corner', 'tag': 'Art', 'creator': 'Community', 'symbol': '🎨'},
+    {'title': 'Skill and sport', 'tag': 'Sports', 'creator': 'Community', 'symbol': '⚽'},
+    {'title': 'More to discover', 'tag': 'For you', 'creator': 'TikTak picks', 'symbol': '✦'},
+  ];
+  @override
+  void dispose() { _search.dispose(); super.dispose(); }
+  void _openTopic(Map<String, String> topic) {
+    showModalBottomSheet<void>(
+      context: context, backgroundColor: const Color(0xFF14171D), showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(topic['symbol'] ?? '✦', style: const TextStyle(fontSize: 38)),
+            const SizedBox(height: 12),
+            Text(topic['title'] ?? 'Discover', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            Text('\${topic['tag']} · \${topic['creator']}', style: const TextStyle(color: Colors.white60)),
+            const SizedBox(height: 14),
+            const Text('Ini adalah kategori contoh. Konten kreator dan hasil pencarian langsung akan muncul setelah layanan feed TikTak terhubung.', style: TextStyle(color: Colors.white70, height: 1.45)),
+          ]),
+        ),
+      ),
+    );
+  }
+  @override
+  Widget build(BuildContext context) {
+    final query = _search.text.trim().toLowerCase();
+    final results = _topics.where((topic) {
+      final categoryMatch = _category == 'For you' || topic['tag'] == _category || topic['tag'] == 'For you';
+      final queryMatch = query.isEmpty || (topic['title'] ?? '').toLowerCase().contains(query) || (topic['tag'] ?? '').toLowerCase().contains(query);
+      return categoryMatch && queryMatch;
+    }).toList();
+    return SafeArea(
+      child: CustomScrollView(slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+          sliver: SliverToBoxAdapter(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Discover', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1)),
+              const SizedBox(height: 5),
+              const Text('Temukan topik dan inspirasi baru.', style: TextStyle(color: Colors.white60)),
+              const SizedBox(height: 18),
+              TextField(
+                controller: _search, onChanged: (_) => setState(() {}), textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Cari video atau topik',
+                  prefixIcon: const Icon(Icons.search_rounded, color: mint),
+                  suffixIcon: _search.text.isEmpty ? null : IconButton(onPressed: () { _search.clear(); setState(() {}); }, icon: const Icon(Icons.close_rounded)),
+                  filled: true, fillColor: const Color(0xFF171B22),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(height: 38, child: ListView.separated(
+                scrollDirection: Axis.horizontal, itemCount: _categories.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final value = _categories[index]; final selected = _category == value;
+                  return ChoiceChip(
+                    label: Text(value), selected: selected, onSelected: (_) => setState(() => _category = value),
+                    selectedColor: mint, backgroundColor: const Color(0xFF1A1E26),
+                    labelStyle: TextStyle(color: selected ? ink : Colors.white70, fontWeight: selected ? FontWeight.w800 : FontWeight.w600),
+                    side: BorderSide(color: selected ? mint : Colors.white12), showCheckmark: false,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                  );
+                },
+              )),
+              const SizedBox(height: 22),
+              Row(children: [
+                const Text('Explore topics', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                const Spacer(), Text('\${results.length} topics', style: const TextStyle(color: Colors.white45, fontSize: 11)),
+              ]),
+              const SizedBox(height: 5),
+              const Text('Pilihan kategori · konten contoh', style: TextStyle(color: Colors.white38, fontSize: 11)),
+            ]),
+          ),
+        ),
+        if (results.isEmpty)
+          const SliverFillRemaining(hasScrollBody: false, child: Center(child: Padding(
+            padding: EdgeInsets.all(28),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.search_off_rounded, size: 42, color: Colors.white38), SizedBox(height: 12),
+              Text('Tidak ada topik yang cocok', style: TextStyle(fontWeight: FontWeight.w700)),
+              SizedBox(height: 5), Text('Coba kata kunci atau kategori lain.', style: TextStyle(color: Colors.white54)),
+            ]),
+          )))
+        else
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 112),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.92),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final topic = results[index];
+                final colors = <List<Color>>[
+                  [const Color(0xFF294B48), const Color(0xFF172A32)],
+                  [const Color(0xFF44365C), const Color(0xFF211D36)],
+                  [const Color(0xFF5A3A35), const Color(0xFF2B2028)],
+                  [const Color(0xFF40513A), const Color(0xFF202B26)],
+                ];
+                final palette = colors[index % colors.length];
+                return Material(color: Colors.transparent, child: InkWell(
+                  borderRadius: BorderRadius.circular(20), onTap: () => _openTopic(topic),
+                  child: Ink(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: palette),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+                    ),
+                    child: Stack(children: [
+                      Positioned(top: 10, right: 12, child: Text(topic['symbol'] ?? '✦', style: const TextStyle(fontSize: 38))),
+                      Positioned(left: 14, right: 12, bottom: 15, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text((topic['tag'] ?? '').toUpperCase(), style: const TextStyle(color: mint, fontSize: 9, letterSpacing: 1.2, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 5),
+                        Text(topic['title'] ?? '', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, height: 1.1)),
+                        const SizedBox(height: 5), Text(topic['creator'] ?? '', style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                      ])),
+                      const Positioned(top: 12, left: 12, child: Icon(Icons.north_east_rounded, size: 15, color: Colors.white60)),
+                    ]),
+                  ),
+                ));
+              }, childCount: results.length),
+            ),
+          ),
+      ]),
     );
   }
 }
