@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 
 void main() => runApp(const TikTakApp());
 
@@ -578,7 +581,7 @@ class Glass extends StatelessWidget {
   }
 }
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({
     super.key,
     required this.blur,
@@ -587,6 +590,215 @@ class ProfilePage extends StatelessWidget {
 
   final double blur;
   final Future<void> Function() onOpenSettings;
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  final ImagePicker _picker = ImagePicker();
+  String? _bannerPath;
+  String? _bannerType;
+  VideoPlayerController? _bannerVideo;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBanner();
+  }
+
+  Future<void> _loadBanner() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString('profileBannerPath');
+    final type = prefs.getString('profileBannerType');
+    if (!mounted || path == null || !File(path).existsSync()) return;
+    setState(() {
+      _bannerPath = path;
+      _bannerType = type;
+    });
+    if (type == 'video') await _setupBannerVideo(path);
+  }
+
+  Future<void> _setupBannerVideo(String path) async {
+    final old = _bannerVideo;
+    _bannerVideo = null;
+    await old?.dispose();
+    final controller = VideoPlayerController.file(File(path));
+    _bannerVideo = controller;
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.setVolume(0);
+      if (!mounted || _bannerVideo != controller) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {});
+      await controller.play();
+    } catch (_) {
+      if (mounted && _bannerVideo == controller) {
+        setState(() {
+          _bannerVideo = null;
+          _bannerPath = null;
+          _bannerType = null;
+        });
+      }
+      await controller.dispose();
+    }
+  }
+
+  Future<void> _chooseBanner(bool video) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final XFile? picked = video
+          ? await _picker.pickVideo(
+              source: ImageSource.gallery,
+              maxDuration: const Duration(seconds: 30),
+            )
+          : await _picker.pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 90,
+            );
+      if (picked == null) return;
+
+      final directory = await getApplicationDocumentsDirectory();
+      final extension = video ? '.mp4' : '.jpg';
+      final filename = 'profile_banner_' +
+          DateTime.now().millisecondsSinceEpoch.toString() +
+          extension;
+      final target = File(directory.path + '/' + filename);
+      await File(picked.path).copy(target.path);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('profileBannerPath', target.path);
+      await prefs.setString('profileBannerType', video ? 'video' : 'image');
+
+      if (!mounted) return;
+      setState(() {
+        _bannerPath = target.path;
+        _bannerType = video ? 'video' : 'image';
+      });
+      if (video) {
+        await _setupBannerVideo(target.path);
+      } else {
+        final old = _bannerVideo;
+        _bannerVideo = null;
+        await old?.dispose();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Banner gagal dipasang. Coba file lain.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removeBanner() async {
+    final old = _bannerVideo;
+    _bannerVideo = null;
+    await old?.dispose();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('profileBannerPath');
+    await prefs.remove('profileBannerType');
+    if (!mounted) return;
+    setState(() {
+      _bannerPath = null;
+      _bannerType = null;
+    });
+  }
+
+  void _showBannerOptions() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF171A20),
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.image_outlined, color: mint),
+              title: const Text('Pilih foto banner'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _chooseBanner(false);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined, color: mint),
+              title: const Text('Pilih video banner'),
+              subtitle: const Text('Maksimal 30 detik · diputar tanpa suara'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _chooseBanner(true);
+              },
+            ),
+            if (_bannerPath != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                title: const Text('Hapus banner'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _removeBanner();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _bannerContent() {
+    if (_bannerType == 'video' && _bannerVideo?.value.isInitialized == true) {
+      final controller = _bannerVideo!;
+      return FittedBox(
+        fit: BoxFit.cover,
+        child: SizedBox(
+          width: controller.value.size.width,
+          height: controller.value.size.height,
+          child: VideoPlayer(controller),
+        ),
+      );
+    }
+    if (_bannerType == 'image' && _bannerPath != null) {
+      return Image.file(
+        File(_bannerPath!),
+        width: double.infinity,
+        height: 170,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _defaultBanner(),
+      );
+    }
+    return _defaultBanner();
+  }
+
+  Widget _defaultBanner() {
+    return Container(
+      height: 170,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Color(0xFF2C4D4A),
+            Color(0xFF272C3A),
+            Color(0xFF17171F),
+          ],
+        ),
+      ),
+      child: const Center(
+        child: Icon(Icons.add_photo_alternate_outlined, size: 34, color: Colors.white54),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _bannerVideo?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -605,7 +817,7 @@ class ProfilePage extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               IconButton(
-                onPressed: onOpenSettings,
+                onPressed: widget.onOpenSettings,
                 icon: const Icon(Icons.settings_outlined),
               ),
             ],
@@ -613,35 +825,61 @@ class ProfilePage extends StatelessWidget {
           const SizedBox(height: 20),
           ClipRRect(
             borderRadius: BorderRadius.circular(24),
-            child: Stack(
-              children: [
-                Container(
-                  height: 150,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Color(0xFF2C4D4A),
-                        Color(0xFF272C3A),
-                        Color(0xFF17171F),
-                      ],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 16,
-                  bottom: 14,
-                  child: Container(
-                    width: 76,
-                    height: 76,
+            child: SizedBox(
+              height: 170,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _bannerContent(),
+                  DecoratedBox(
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: const Color(0xFF1C2527),
-                      border: Border.all(color: Colors.white54, width: 2),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black.withValues(alpha: 0.38)],
+                      ),
                     ),
-                    child: const Icon(Icons.person, size: 42, color: Colors.white70),
                   ),
-                ),
-              ],
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Glass(
+                      blur: widget.blur,
+                      child: IconButton(
+                        tooltip: 'Ganti banner',
+                        onPressed: _busy ? null : _showBannerOptions,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.edit_outlined, color: mint),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 16,
+                    bottom: 14,
+                    child: Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF1C2527),
+                        border: Border.all(color: Colors.white70, width: 2),
+                      ),
+                      child: const Icon(Icons.person, size: 42, color: Colors.white70),
+                    ),
+                  ),
+                  if (_bannerType == 'video')
+                    const Positioned(
+                      right: 14,
+                      bottom: 14,
+                      child: Icon(Icons.play_circle_outline, color: Colors.white70),
+                    ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 18),
@@ -660,12 +898,13 @@ class ProfilePage extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           Glass(
-            blur: blur,
-            child: const ListTile(
-              leading: Icon(Icons.tune, color: mint),
-              title: Text('Customize profile'),
-              subtitle: Text('Banner, avatar, and profile details'),
-              trailing: Icon(Icons.chevron_right),
+            blur: widget.blur,
+            child: ListTile(
+              leading: const Icon(Icons.tune, color: mint),
+              title: const Text('Customize profile'),
+              subtitle: const Text('Banner, avatar, and profile details'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _showBannerOptions,
             ),
           ),
         ],
