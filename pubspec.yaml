@@ -13,6 +13,8 @@ dependencies:
   video_player: ^2.9.2
   flutter_cache_manager: ^3.4.1
   shared_preferences: ^2.3.2
+  image_picker: ^1.1.2
+  path_provider: ^2.1.5
   url_launcher: ^6.3.1
 
 dev_dependencies:
