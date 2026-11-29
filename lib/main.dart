@@ -694,12 +694,17 @@ class _CreatePageState extends State<CreatePage> {
   }
 
   Future<void> _deleteDraft() async {
+    final savedPath = _videoPath;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('createDraftVideoPath');
     await prefs.remove('createDraftCaption');
     final old = _preview;
     _preview = null;
     await old?.dispose();
+    if (savedPath != null) {
+      final file = File(savedPath);
+      if (await file.exists()) await file.delete();
+    }
     if (!mounted) return;
     setState(() {
       _videoPath = null;
