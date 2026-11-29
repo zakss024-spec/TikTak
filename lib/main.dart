@@ -163,6 +163,8 @@ class _TikTakFeedState extends State<TikTakFeed> {
   Timer? _timer;
   int _index = 0;
   bool _paused = false;
+  final Set<int> _likedVideos = <int>{};
+  final Set<int> _savedVideos = <int>{};
 
   @override
   void initState() {
@@ -194,6 +196,77 @@ class _TikTakFeedState extends State<TikTakFeed> {
         );
       }
     });
+  }
+
+  void _toggleLike(int index) {
+    setState(() {
+      if (!_likedVideos.add(index)) _likedVideos.remove(index);
+    });
+  }
+
+  void _toggleSave(int index) {
+    setState(() {
+      if (!_savedVideos.add(index)) _savedVideos.remove(index);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(_savedVideos.contains(index) ? 'Video disimpan' : 'Dihapus dari tersimpan'),
+        duration: const Duration(milliseconds: 900),
+      ),
+    );
+  }
+
+  void _showComments() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF111318),
+      showDragHandle: true,
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: 18,
+          right: 18,
+          top: 8,
+          bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 18,
+        ),
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * 0.48,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Komentar', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 18),
+              const Expanded(
+                child: Center(
+                  child: Text('Belum ada komentar. Jadilah yang pertama.', style: TextStyle(color: Colors.white54)),
+                ),
+              ),
+              Row(
+                children: [
+                  const Expanded(
+                    child: TextField(
+                      decoration: InputDecoration(
+                        hintText: 'Tulis komentar...',
+                        filled: true,
+                        fillColor: Color(0xFF20232B),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Komentar akan aktif setelah akun dan backend tersedia.')),
+                    ),
+                    icon: const Icon(Icons.send_rounded, color: mint),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showFeatureMessage(String feature) {
@@ -239,20 +312,20 @@ class _TikTakFeedState extends State<TikTakFeed> {
               },
             ),
             Positioned(
-              top: 58,
-              left: 20,
-              child: Text(
-                'TikTak',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w800),
+              top: 54,
+              left: 18,
+              right: 18,
+              child: Row(
+                children: [
+                  const Text('TikTak', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: -0.7)),
+                  const Spacer(),
+                  Text('Following', style: TextStyle(color: Colors.white.withValues(alpha: 0.62), fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 18),
+                  const Text('For You', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                  const SizedBox(width: 14),
+                  Icon(Icons.search_rounded, color: Colors.white.withValues(alpha: 0.92)),
+                ],
               ),
-            ),
-            Positioned(
-              top: 60,
-              right: 20,
-              child: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.9)),
             ),
             Positioned(
               top: 108,
@@ -292,21 +365,21 @@ class _TikTakFeedState extends State<TikTakFeed> {
               child: Column(
                 children: [
                   FeedAction(
-                    icon: Icons.favorite_border,
-                    label: 'Like',
-                    onTap: () => _showFeatureMessage('Like'),
+                    icon: _likedVideos.contains(itemIndex) ? Icons.favorite : Icons.favorite_border,
+                    label: _likedVideos.contains(itemIndex) ? 'Liked' : 'Like',
+                    onTap: () => _toggleLike(itemIndex),
                   ),
                   const SizedBox(height: 18),
                   FeedAction(
                     icon: Icons.mode_comment_outlined,
                     label: 'Comment',
-                    onTap: () => _showFeatureMessage('Komentar'),
+                    onTap: _showComments,
                   ),
                   const SizedBox(height: 18),
                   FeedAction(
-                    icon: Icons.bookmark_border,
-                    label: 'Save',
-                    onTap: () => _showFeatureMessage('Simpan'),
+                    icon: _savedVideos.contains(itemIndex) ? Icons.bookmark : Icons.bookmark_border,
+                    label: _savedVideos.contains(itemIndex) ? 'Saved' : 'Save',
+                    onTap: () => _toggleSave(itemIndex),
                   ),
                   const SizedBox(height: 18),
                   FeedAction(
@@ -338,10 +411,10 @@ class _TikTakFeedState extends State<TikTakFeed> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text('Your next favorite moment starts here ✨'),
+                  const Text('Discover something worth sharing.'),
                   const SizedBox(height: 8),
                   const Text(
-                    '♫ Original sound · TikTak',
+                    '♫ Original audio · TikTak',
                     style: TextStyle(fontSize: 12),
                   ),
                 ],
