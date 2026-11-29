@@ -577,6 +577,7 @@ class CreatePage extends StatefulWidget {
   @override
   State<CreatePage> createState() => _CreatePageState();
 }
+
 class _CreatePageState extends State<CreatePage> {
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _caption = TextEditingController();
@@ -584,6 +585,66 @@ class _CreatePageState extends State<CreatePage> {
   String? _videoPath;
   bool _busy = false;
   bool _draftSaved = false;
+  bool _hasSavedDraft = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final path = prefs.getString('createDraftVideoPath');
+    final caption = prefs.getString('createDraftCaption') ?? '';
+    if (!mounted || path == null || !File(path).existsSync()) {
+      if (path != null) {
+        await prefs.remove('createDraftVideoPath');
+        await prefs.remove('createDraftCaption');
+      }
+      return;
+    }
+    setState(() {
+      _hasSavedDraft = true;
+    });
+    await _loadDraft(path, caption);
+  }
+
+  Future<void> _loadDraft(String path, String caption) async {
+    if (!File(path).existsSync()) return;
+    final old = _preview;
+    _preview = null;
+    await old?.dispose();
+    final controller = VideoPlayerController.file(File(path));
+    _preview = controller;
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      if (!mounted || _preview != controller) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _videoPath = path;
+        _caption.text = caption;
+        _draftSaved = true;
+        _hasSavedDraft = true;
+      });
+      await controller.pause();
+    } catch (_) {
+      await controller.dispose();
+      if (mounted) {
+        setState(() {
+          _preview = null;
+          _videoPath = null;
+          _hasSavedDraft = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Draft ditemukan, tetapi videonya tidak bisa dibuka.')),
+        );
+      }
+    }
+  }
 
   Future<void> _chooseVideo() async {
     if (_busy) return;
@@ -606,7 +667,11 @@ class _CreatePageState extends State<CreatePage> {
         await controller.dispose();
         return;
       }
-      setState(() { _videoPath = target.path; _draftSaved = false; });
+      setState(() {
+        _videoPath = target.path;
+        _draftSaved = false;
+        _hasSavedDraft = false;
+      });
       await controller.play();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Video tidak bisa dibuka. Coba pilih file lain.')));
@@ -621,8 +686,28 @@ class _CreatePageState extends State<CreatePage> {
     await prefs.setString('createDraftVideoPath', _videoPath!);
     await prefs.setString('createDraftCaption', _caption.text.trim());
     if (!mounted) return;
-    setState(() => _draftSaved = true);
+    setState(() {
+      _draftSaved = true;
+      _hasSavedDraft = true;
+    });
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Draft disimpan di perangkat ini. Belum dipublikasikan.')));
+  }
+
+  Future<void> _deleteDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('createDraftVideoPath');
+    await prefs.remove('createDraftCaption');
+    final old = _preview;
+    _preview = null;
+    await old?.dispose();
+    if (!mounted) return;
+    setState(() {
+      _videoPath = null;
+      _caption.clear();
+      _draftSaved = false;
+      _hasSavedDraft = false;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Draft lokal dihapus.')));
   }
 
   void _publishUnavailable() {
@@ -647,6 +732,19 @@ class _CreatePageState extends State<CreatePage> {
           const Text('Create', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900, letterSpacing: -1)),
           const SizedBox(height: 5),
           const Text('Pilih video, siapkan caption, lalu simpan sebagai draft.', style: TextStyle(color: Colors.white60)),
+          if (_hasSavedDraft) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(color: mint.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(14), border: Border.all(color: mint.withValues(alpha: 0.25))),
+              child: Row(children: [
+                const Icon(Icons.drafts_outlined, color: mint),
+                const SizedBox(width: 9),
+                const Expanded(child: Text('Draft tersimpan di perangkat ini', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+                TextButton(onPressed: _deleteDraft, child: const Text('Hapus', style: TextStyle(color: Colors.redAccent))),
+              ]),
+            ),
+          ],
           const SizedBox(height: 20),
           GestureDetector(
             onTap: ready ? () {
