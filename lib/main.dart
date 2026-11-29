@@ -84,11 +84,11 @@ class Glass extends StatelessWidget {
   const Glass({super.key, required this.child, this.blur = 18});
   final Widget child; final double blur;
   @override
-  Widget build(BuildContext context) => ClipRRect(borderRadius: BorderRadius.circular(24), child: BackdropFilter(filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .065), border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(24)), child: child));
+  Widget build(BuildContext context) => ClipRRect(borderRadius: BorderRadius.circular(24), child: BackdropFilter(filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur), child: DecoratedBox(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .065), border: Border.all(color: Colors.white24), borderRadius: BorderRadius.circular(24)), child: child)));
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key, required this.blur}); final double blur;
+  const ProfilePage({super.key, required this.blur, required this.onOpenSettings}); final double blur; final Future<void> Function() onOpenSettings;
   @override
   Widget build(BuildContext context) => SafeArea(child: ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 110), children: [Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('Profile', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)), IconButton(onPressed: () async => onOpenSettings(), icon: const Icon(Icons.settings_outlined))]), const SizedBox(height: 20), ClipRRect(borderRadius: BorderRadius.circular(24), child: Stack(children: [Container(height: 150, decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF2C4D4A), Color(0xFF272C3A), Color(0xFF17171F)]))), Positioned(left: 16, bottom: 14, child: Container(width: 76, height: 76, decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF1C2527), border: Border.all(color: Colors.white54, width: 2)), child: const Icon(Icons.person, size: 42, color: Colors.white70)))])), const SizedBox(height: 18), const Center(child: Text('@yourusername', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800))), const SizedBox(height: 8), const Center(child: Text('0 followers · 0 following', style: TextStyle(color: Colors.white60))), const SizedBox(height: 20), Glass(blur: blur, child: const ListTile(leading: Icon(Icons.tune, color: mint), title: Text('Customize profile'), subtitle: Text('Banner, avatar, and profile details'), trailing: Icon(Icons.chevron_right)))]));
 }
