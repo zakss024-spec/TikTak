@@ -222,6 +222,7 @@ class _TikTakFeedState extends State<TikTakFeed> {
               index: itemIndex,
               active: widget.active && itemIndex == _index,
               autoNext: widget.autoNext,
+              paused: _paused,
               onCompleted: () {
                 if (!mounted || !widget.active || !widget.autoNext) return;
                 if (_index < 4) {
@@ -364,12 +365,14 @@ class VideoTile extends StatefulWidget {
     required this.index,
     required this.active,
     required this.autoNext,
+    required this.paused,
     required this.onCompleted,
   });
 
   final int index;
   final bool active;
   final bool autoNext;
+  final bool paused;
   final VoidCallback onCompleted;
 
   @override
@@ -435,6 +438,13 @@ class _VideoTileState extends State<VideoTile> {
     }
     if (oldWidget.autoNext != widget.autoNext && widget.autoNext) {
       _completionSent = false;
+    }
+    if (oldWidget.paused != widget.paused && _video.value.isInitialized) {
+      if (widget.paused) {
+        _video.pause();
+      } else if (widget.active) {
+        _video.play();
+      }
     }
   }
 
